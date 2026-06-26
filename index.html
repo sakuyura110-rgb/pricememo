@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>価格メモ</title>
+<style>
+  :root {
+    --paper: #faf7f0;
+    --ink: #2b2722;
+    --ink-soft: #6b6357;
+    --line: #d8d0c0;
+    --accent: #b3492f;
+    --best: #4a6b4f;
+    --best-soft: #e3ebe0;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--paper);
+    font-family: "Courier New", "Menlo", monospace;
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    padding: env(safe-area-inset-top, 20px) 16px calc(env(safe-area-inset-bottom, 20px) + 16px);
+    min-height: 100vh;
+  }
+
+  #price-memo-root {
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  .pm-header {
+    text-align: center;
+    border-bottom: 2px dashed var(--line);
+    padding-bottom: 16px;
+    margin-bottom: 20px;
+    padding-top: 8px;
+  }
+
+  .pm-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    margin: 0 0 4px;
+  }
+
+  .pm-sub {
+    font-size: 11px;
+    color: var(--ink-soft);
+    letter-spacing: 0.05em;
+    margin: 0;
+  }
+
+  .pm-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+
+  .pm-form input {
+    font-family: inherit;
+    font-size: 16px;
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 12px 10px;
+    color: var(--ink);
+    width: 100%;
+  }
+
+  .pm-form input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .pm-form input.pm-name { flex: 1.4; min-width: 0; }
+  .pm-form input.pm-price { flex: 1; min-width: 0; }
+
+  .pm-add-btn {
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    padding: 12px 16px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .pm-add-btn:active { background: var(--accent); }
+
+  .pm-error {
+    font-size: 12px;
+    color: var(--accent);
+    margin: -16px 0 16px;
+  }
+
+  .pm-group { margin-bottom: 20px; }
+
+  .pm-group-name {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .pm-group-count {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--ink-soft);
+  }
+
+  .pm-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 8px;
+    font-size: 15px;
+    border-bottom: 1px dotted var(--line);
+  }
+
+  .pm-row:last-child { border-bottom: none; }
+  .pm-row.pm-best { background: var(--best-soft); }
+
+  .pm-row-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pm-best-tag {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--best);
+    border: 1px solid var(--best);
+    padding: 1px 5px;
+    border-radius: 2px;
+    letter-spacing: 0.03em;
+  }
+
+  .pm-price-val {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pm-row.pm-best .pm-price-val { color: var(--best); }
+
+  .pm-del {
+    background: none;
+    border: none;
+    color: var(--ink-soft);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 4px 8px;
+  }
+
+  .pm-del:active { color: var(--accent); }
+
+  .pm-empty {
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 13px;
+    padding: 32px 0;
+    border: 1px dashed var(--line);
+  }
+
+  .pm-footer {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+
+  .pm-status {
+    font-size: 11px;
+    color: var(--ink-soft);
+    text-align: center;
+    margin-top: 8px;
+    min-height: 14px;
+  }
+</style>
+</head>
+<body>
+<div id="price-memo-root"></div>
+
+<script>
+(function () {
+  const root = document.getElementById('price-memo-root');
+  const STORAGE_KEY = 'price-memo-items';
+
+  let items = [];
+  let errorMsg = '';
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatYen(n) {
+    return '¥' + Number(n).toLocaleString('ja-JP');
+  }
+
+  function render() {
+    const grouped = {};
+    items.forEach(item => {
+      if (!grouped[item.name]) grouped[item.name] = [];
+      grouped[item.name].push(item);
+    });
+
+    const names = Object.keys(grouped);
+    let bodyHtml;
+
+    if (names.length === 0) {
+      bodyHtml = `<div class="pm-empty">まだ記録がありません。<br>商品名と価格を入力して追加してください。</div>`;
+    } else {
+      bodyHtml = names.map(name => {
+        const group = grouped[name].slice().sort((a, b) => a.price - b.price);
+        const minPrice = group[0].price;
+        const rows = group.map(item => {
+          const isBest = item.price === minPrice && group.length > 1;
+          return `
+            <div class="pm-row ${isBest ? 'pm-best' : ''}" data-id="${item.id}">
+              <div class="pm-row-left">
+                <span class="pm-price-val">${formatYen(item.price)}</span>
+                ${isBest ? '<span class="pm-best-tag">最安</span>' : ''}
+              </div>
+              <button class="pm-del" data-id="${item.id}" aria-label="削除" title="削除">×</button>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="pm-group">
+            <div class="pm-group-name">
+              <span>${escapeHtml(name)}</span>
+              <span class="pm-group-count">${group.length}件</span>
+            </div>
+            ${rows}
+          </div>
+        `;
+      }).join('');
+    }
+
+    root.innerHTML = `
+      <div class="pm-header">
+        <p class="pm-title">価格メモ</p>
+        <p class="pm-sub">商品名と価格を記録して見比べる</p>
+      </div>
+      <form class="pm-form" id="pm-form" autocomplete="off">
+        <input class="pm-name" id="pm-name" type="text" placeholder="商品名(例: 卵1パック)" maxlength="60" />
+        <input class="pm-price" id="pm-price" type="number" placeholder="価格" min="0" step="1" inputmode="numeric" />
+        <button class="pm-add-btn" type="submit">追加</button>
+      </form>
+      ${errorMsg ? `<div class="pm-error">${escapeHtml(errorMsg)}</div>` : ''}
+      <div id="pm-list">${bodyHtml}</div>
+      <div class="pm-status" id="pm-status"></div>
+      <div class="pm-footer">全${items.length}件 / この端末・このブラウザにのみ保存されます</div>
+    `;
+
+    document.getElementById('pm-form').addEventListener('submit', handleSubmit);
+    root.querySelectorAll('.pm-del').forEach(btn => {
+      btn.addEventListener('click', () => handleDelete(btn.dataset.id));
+    });
+  }
+
+  function loadItems() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      items = raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      items = [];
+    }
+  }
+
+  function saveItems() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch (e) {
+      showStatus('保存に失敗しました。');
+    }
+  }
+
+  function showStatus(msg) {
+    const el = document.getElementById('pm-status');
+    if (el) {
+      el.textContent = msg;
+      setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 2500);
+    }
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const nameInput = document.getElementById('pm-name');
+    const priceInput = document.getElementById('pm-price');
+    const name = nameInput.value.trim();
+    const priceRaw = priceInput.value;
+    const price = Number(priceRaw);
+
+    errorMsg = '';
+
+    if (!name) {
+      errorMsg = '商品名を入力してください。';
+      render();
+      document.getElementById('pm-name').focus();
+      return;
+    }
+    if (priceRaw === '' || isNaN(price) || price < 0) {
+      errorMsg = '価格は0以上の数値で入力してください。';
+      render();
+      document.getElementById('pm-price').focus();
+      return;
+    }
+
+    items.unshift({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      name,
+      price
+    });
+
+    saveItems();
+    render();
+    document.getElementById('pm-name').focus();
+  }
+
+  function handleDelete(id) {
+    items = items.filter(item => item.id !== id);
+    saveItems();
+    render();
+  }
+
+  loadItems();
+  render();
+})();
+</script>
+</body>
+</html>
